@@ -15,6 +15,7 @@
 #   GITHUB_TOKEN       GitHub: Token mit contents: write und pull-requests: write
 #   GITLAB_TOKEN       GitLab: Projekt-Token mit api und write_repository (CI_JOB_TOKEN reicht nicht)
 #   REPO               Repository für Secupipe, Standard GITHUB_REPOSITORY bzw. CI_PROJECT_PATH
+#   PR_REPOSITORY      GitHub: Repository für Branch und Pull Request, wenn der Lauf in einem anderen Repo stattfindet
 #   BASE_BRANCH        Zielbranch der PRs, Standard der ausgecheckte Branch
 #   DRY_RUN=1          nichts pushen und keinen PR öffnen (Test)
 #   KI-Agent (nur mit Modul KI): ANTHROPIC_API_KEY oder CLAUDE_CODE_USE_BEDROCK/CLAUDE_CODE_USE_VERTEX
@@ -103,7 +104,7 @@ push_branch() { # branch
     [ -n "${GITLAB_TOKEN:-}" ] || fail "GITLAB_TOKEN fehlt (Projekt-Token mit api und write_repository)."
     git push --force "https://oauth2:${GITLAB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git" "HEAD:refs/heads/$1"
   elif [ -n "${GITHUB_TOKEN:-}" ]; then
-    git push --force "https://x-access-token:${GITHUB_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY:-$REPO}.git" "HEAD:refs/heads/$1"
+    git push --force "https://x-access-token:${GITHUB_TOKEN}@${GITHUB_SERVER_URL#https://}/${PR_REPOSITORY:-${GITHUB_REPOSITORY:-$REPO}}.git" "HEAD:refs/heads/$1"
   else
     git push --force origin "HEAD:refs/heads/$1"
   fi
@@ -122,7 +123,7 @@ open_pr() { # branch, titel, body-datei, draft(true/false) → PR-URL
         curl -sS --fail-with-body -H "PRIVATE-TOKEN: $GITLAB_TOKEN" -H "Content-Type: application/json" --data @- "$api" | jq -r .web_url)
     fi
   else
-    local owner=${REPO%%/*} repo=${GITHUB_REPOSITORY:-$REPO}
+    local owner=${REPO%%/*} repo=${PR_REPOSITORY:-${GITHUB_REPOSITORY:-$REPO}}
     local auth=(-H "Authorization: Bearer ${GITHUB_TOKEN:?GITHUB_TOKEN fehlt}" -H "Accept: application/vnd.github+json")
     res=$(curl -sS "${auth[@]}" "$GH_API/repos/$repo/pulls?state=open&head=$owner:$1" | jq -r '.[0].html_url // empty')
     if [ -z "$res" ]; then
